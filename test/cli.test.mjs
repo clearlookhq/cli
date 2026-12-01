@@ -50,3 +50,31 @@ test('release posts to the API with the key and says what was recorded', async (
 test('without a key it says what to set, and fails', async () => {
   await assert.rejects(run('node', [bin, 'release'], { env: { PATH: process.env.PATH } }), (e) => /CLEARLOOK_API_KEY/.test(e.stderr))
 })
+
+test('symbols upload sends the file with the upload token, and skips without one', async () => {
+  let got
+  const srv = createServer((req, res) => {
+    let b = ''
+    req.on('data', (c) => (b += c))
+    req.on('end', () => {
+      got = { path: req.url, auth: req.headers.authorization, body: b }
+      res.writeHead(201, { 'content-type': 'application/json' })
+      res.end('{"classes":2}')
+    })
+  })
+  await new Promise((r) => srv.listen(0, '127.0.0.1', r))
+  const port = srv.address().port
+  const { writeFileSync, mkdtempSync } = await import('node:fs')
+  const { tmpdir } = await import('node:os')
+  const file = mkdtempSync(tmpdir() + '/cl-') + '/mapping.txt'
+  writeFileSync(file, 'com.shop.Checkout -> a.b:\n')
+  const { stdout } = await run('node', [bin, 'symbols', 'upload', '--kind', 'proguard', '--app', 'com.shop', '--version', '2.3.0', '--build', '230', file], { env: { PATH: process.env.PATH, CLEARLOOK_UPLOAD_TOKEN: 'cl_up_test', CLEARLOOK_HOST: `http://127.0.0.1:${port}` } })
+  srv.close()
+  assert.equal(got.path, '/api/mobile/v1/symbols')
+  assert.equal(got.auth, 'Bearer cl_up_test')
+  assert.match(got.body, /name="kind"\r\n\r\nproguard/)
+  assert.match(got.body, /filename="mapping.txt"/)
+  assert.match(stdout, /Sent mapping.txt for com.shop 2.3.0 \(230\)/)
+  const skip = await run('node', [bin, 'symbols', 'upload', '--kind', 'proguard', '--app', 'x', '--version', '1', file], { env: { PATH: process.env.PATH } })
+  assert.match(skip.stderr, /CLEARLOOK_UPLOAD_TOKEN/)
+})
