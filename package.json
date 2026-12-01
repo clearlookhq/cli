@@ -1,6 +1,6 @@
 {
   "name": "@clearlookhq/cli",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Clearlook from your terminal and CI: record deploys as releases, and set up Clearlook with your AI coding tool.",
   "license": "MIT",
   "type": "module",
